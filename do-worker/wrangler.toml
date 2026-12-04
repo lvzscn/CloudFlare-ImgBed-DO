@@ -1,0 +1,24 @@
+# ImgBed file-storage Durable Object (standalone Worker)
+#
+# A Cloudflare Pages project cannot create or deploy a Durable Object class
+# inside itself, so the DO lives in this tiny separate Worker. Deploy it
+# once, then bind its namespace to the ImgBed Pages project (see DEPLOY-DO.md).
+#
+#   cd do-worker
+#   npx wrangler deploy
+#
+# The deploy creates the DO namespace (migration v1). The ImgBed Pages
+# project binds to it as variable IMG_FILES (dashboard: Settings >
+# Bindings > Durable Object, or wrangler config).
+
+name = "imgbed-files-do"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "IMG_FILES"
+class_name = "ImgBedFiles"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ImgBedFiles"]

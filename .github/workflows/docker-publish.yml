@@ -1,0 +1,78 @@
+name: Build and Push Docker Image
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  REGISTRY: docker.io
+  IMAGE_NAME: ${{ github.repository }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-push:
+    if: github.repository == 'MarSeventh/CloudFlare-ImgBed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Generate build identity
+        id: build_info
+        shell: bash
+        run: node .github/workflows/scripts/build-info.mjs --write-manifest --github-output "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: linux/amd64,linux/arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ steps.build_info.outputs.version }}
+            type=ref,event=branch
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.version=${{ steps.build_info.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.build_info.outputs.commit }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            APP_VERSION=${{ steps.build_info.outputs.version }}
+            APP_COMMIT_SHA=${{ steps.build_info.outputs.commit }}
+            APP_BUILD_ID=${{ steps.build_info.outputs.build_id }}
+            APP_BUILD_DIRTY=${{ steps.build_info.outputs.dirty }}
+            ASSET_PACKAGE_VERSION=${{ steps.build_info.outputs.package_version }}
+            FRONTEND_DIST_SHA256=${{ steps.build_info.outputs.frontend_dist_sha256 }}
